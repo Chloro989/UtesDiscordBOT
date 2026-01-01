@@ -1,0 +1,15 @@
+# 秘密情報（絶対に公開しない）
+.env
+*.json
+!package.json
+!package-lock.json
+
+# 依存ライブラリ
+node_modules/
+
+# ローカルのデータファイル（必要に応じて）
+*.csv
+
+# OSのゴミ箱
+.DS_Store
+Thumbs.db

@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UTeS 統計ダッシュボード</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-chart-matrix@1.2.0"></script>
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans JP', sans-serif;
+            background-color: #eceff4;
+            color: #2e3440;
+            margin: 0;
+            padding: 20px;
+            min-height: 100vh;
+        }
+        h2 { text-align: center; color: #2e3440; margin-top: 40px; }
+        
+        #container { max-width: 900px; margin: 0 auto; }
+        
+        .top-summary { text-align: center; margin-bottom: 20px; }
+        
+        .charts-row {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 20px;
+        }
+
+        .chart-container {
+            background: white;
+            width: 400px;
+            height: 450px;
+            border-radius: 8px;
+            padding: 20px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+        }
+
+        /* ヒートマップの高さ暴走防止策 */
+        #heatmap-wrapper {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+            margin-bottom: 40px;
+        }
+        #heatmap {
+            width: 100% !important;
+            height: 400px !important; /* 高さを固定 */
+            max-height: 400px;
+        }
+
+        #nav { display: flex; justify-content: space-between; align-items: center; margin: 10px 0; }
+        button { background: #5e81ac; color: #eceff4; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer; }
+        button:disabled { opacity: .4; cursor: not-allowed; }
+
+        .table-container {
+            width: 100%;
+            max-width: 800px;
+            height: 300px;
+            margin: 20px auto 60px;
+            overflow-y: auto;
+            border-radius: 8px;
+            background: white;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+        }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { border: 1px solid #d8dee9; padding: 12px; text-align: center; }
+        th { background-color: #f8fafc; position: sticky; top: 0; }
+
+        .footer {
+            background-color: #4c566a;
+            color: #eceff4;
+            text-align: center;
+            padding: 2rem 0;
+            margin-top: 60px;
+        }
+        .footer-list { list-style: none; padding: 0; }
+        .footer-list a { color: #88c0d0; text-decoration: none; }
+
+        /* ツールチップ用の親要素 */
+        .title-with-info {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 8px; /* 文字とアイコンの間隔 */
+            margin-bottom: 10px;
+        }
+
+        .title-with-info h3 {
+            margin: 0;
+        }
+
+        /* iマークのアイコン */
+        .info-icon {
+            width: 18px;
+            height: 18px;
+            background-color: #5e81ac; /* 既存のボタンと同じ青色 */
+            color: #eceff4;
+            border-radius: 50%;
+            font-size: 12px;
+            font-family: 'serif'; /* iの形を整えるため */
+            font-weight: bold;
+            line-height: 18px;
+            text-align: center;
+            cursor: pointer;
+            position: relative;
+            display: inline-block;
+        }
+
+        /* ホバー時に表示されるツールチップ本体 */
+        .info-icon .tooltip {
+            visibility: hidden;
+            width: 260px;
+            background-color: #4c566a; /* 少し濃い背景色 */
+            color: #eceff4;
+            text-align: left;
+            border-radius: 6px;
+            padding: 12px;
+            position: absolute;
+            z-index: 10;
+            bottom: 150%; /* アイコンの上側に表示 */
+            left: 50%;
+            transform: translateX(-50%);
+            opacity: 0;
+            transition: opacity 0.3s;
+            font-size: 0.85rem;
+            font-weight: normal;
+            line-height: 1.5;
+            pointer-events: none; /* ツールチップ自体がマウス反応を邪魔しないように */
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+        }
+
+        /* ツールチップの三角形（矢印） */
+        .info-icon .tooltip::after {
+            content: "";
+            position: absolute;
+            top: 100%;
+            left: 50%;
+            margin-left: -5px;
+            border-width: 5px;
+            border-style: solid;
+            border-color: #4c566a transparent transparent transparent;
+        }
+
+        /* ホバー時の動作 */
+        .info-icon:hover .tooltip {
+            visibility: visible;
+            opacity: 1;
+        }
+    </style>
+</head>
+<body>
+
+<div id="container">
+    <h2>UTeS サーバー統計</h2>
+    
+    <div class="top-summary">
+        <div id="rolecount">カウント読み込み中...</div>
+    </div>
+
+    <div class="charts-row">
+        <div class="chart-container">
+            <canvas id="roleChart"></canvas>
+        </div>
+        <div class="chart-container">
+            <canvas id="lineChart"></canvas>
+        </div>
+    </div>
+
+    <h2>Monthly Channel Activity Heatmap</h2>
+    <div id="heatmap-wrapper">
+        <div id="nav">
+            <button id="prevBtn">◀︎ 前月</button>
+            <span id="title">Loading…</span>
+            <button id="nextBtn">次月 ▶︎</button>
+        </div>
+        <canvas id="heatmap"></canvas>
+        <div id="noData" style="display:none; text-align:center; padding:50px;">データがありません</div>
+    </div>
+
+    <div class="title-with-info">
+    <h3>参加率 (Join Rate)</h3>
+    <div class="info-icon">
+        i
+        <span class="tooltip">
+            参加率とは、サーバー参加者のうちself-introductionで挨拶した人の割合を示したものです。
+        </span>
+    </div>
+    </div>
+    <div class="table-container">
+        <table id="joinrateTable">
+            <thead><tr><th>日時</th><th>参加率</th></tr></thead>
+            <tbody></tbody>
+        </table>
+    </div>
+
+    <h3 style="text-align:center;">メンバーリスト</h3>
+    <div class="table-container">
+        <table id="memberTable">
+            <thead><tr><th>ユーザー名</th><th>ユーザーID</th></tr></thead>
+            <tbody></tbody>
+        </table>
+    </div>
+</div>
+
+<div class="footer">
+    <ul class="footer-list">
+        <li>Powered by UTeS | version 0.430</li>
+        <li><a href="http://utesports.jp/">UTeS 公式サイト</a></li>
+    </ul>
+</div>
+
+<script src="script.js"></script>
+</body>
+</html>
